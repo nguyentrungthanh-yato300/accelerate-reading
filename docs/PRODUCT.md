@@ -79,6 +79,7 @@ Nếu không có AI key, app vẫn đo tốc độ và lưu bản tóm tắt, ch
 
 - **Giai đoạn 2:**
   - ✅ **Chế độ trình bày (đã làm):** bước Explain sau Recall, tùy chọn. Giải thích bài trong 60 giây, kết luận trước rồi 3 luận điểm; nói (Web Speech API của trình duyệt) hoặc gõ. AI chấm độ rõ ràng, đầy đủ, chính xác (0–10), chỉ ra thông điệp người nghe nhận được, chỗ nói vòng kèm cách nói gọn, và viết lại bản gọn hơn. Nhận xét viết bằng ngôn ngữ người đọc dùng để trình bày.
+  - ✅ **Học từ video đã xem (demo):** tab Video ở trang chủ. Upload file video/âm thanh (≤20 MB, AI của người dùng chuyển thành văn bản, cần model nghe được âm thanh như Gemini; DeepSeek không được) hoặc dán transcript, kèm link gốc. Phiên bắt đầu thẳng ở Recall → Explain → Check, không đo tốc độ; phiên video **không tính** vào thống kê tốc độ đọc. Chưa tự lấy video từ link Facebook (không có API, cần đăng nhập).
   - **Flashcard tự sinh** cho thuật ngữ và ý chính, ôn theo FSRS. Đo tỷ lệ còn nhớ sau 1 ngày và 7 ngày.
   - **Từ điển thuật ngữ song ngữ Anh–Việt** có ôn ngắt quãng.
 - **Giai đoạn 3:**

@@ -17,7 +17,7 @@ import {
   type ReadingMode,
   type SummaryFeedback,
 } from "@/db/schema";
-import { coachPurpose, evaluateExplanation, evaluateSummary } from "@/lib/ai";
+import { coachPurpose, evaluateExplanation, evaluateSummary, transcribeMedia } from "@/lib/ai";
 import { getUserModel } from "@/lib/ai-settings";
 import { INVITE_COOKIE, isValidInvite } from "@/lib/auth";
 import { encrypt } from "@/lib/crypto";
@@ -75,6 +75,63 @@ export async function createArticle(_prev: FormState, formData: FormData): Promi
   const [row] = await db
     .insert(articles)
     .values({ userId: user.id, title, content, sourceUrl: url || null, language, wordCount })
+    .returning({ id: articles.id });
+
+  revalidatePath("/");
+  redirect(`/read/${row.id}`);
+}
+
+const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+
+/** Adds a video the user has already watched: the AI transcribes an uploaded video or audio file,
+ * or the user pastes the transcript. The session then starts at Recall. */
+export async function createVideoNote(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const media = formData.get("media");
+  const sourceUrl = String(formData.get("sourceUrl") ?? "").trim() || null;
+  let title = String(formData.get("title") ?? "").trim();
+  let content = String(formData.get("content") ?? "").trim();
+
+  if (sourceUrl && !/^https?:\/\//i.test(sourceUrl)) return { error: "The video link must start with http:// or https://." };
+
+  if (!content) {
+    if (!(media instanceof File) || media.size === 0) return { error: "Upload the video (or its audio), or paste a transcript." };
+    if (media.size > MAX_MEDIA_BYTES) return { error: "The file is over 20 MB. Upload just the audio, or a shorter clip." };
+    if (!/^(video|audio)\//.test(media.type)) return { error: "That file is not a video or audio file." };
+    const model = await getUserModel(user.id);
+    if (!model) return { error: "Transcribing needs an AI key. Add one in Settings, or paste the transcript instead." };
+    try {
+      const result = await transcribeMedia(model, {
+        data: new Uint8Array(await media.arrayBuffer()),
+        mediaType: media.type,
+        filename: media.name,
+      });
+      content = result.transcript.trim();
+      title ||= result.title.trim();
+    } catch (e) {
+      console.error("Transcription failed", e);
+      return {
+        error:
+          "Could not transcribe the file. Your AI model must accept audio or video (Google Gemini does; DeepSeek doesn't). " +
+          "You can paste the transcript instead.",
+      };
+    }
+  }
+
+  const language = detectLanguage(content);
+  const wordCount = countWords(content, language);
+  const minUnits = language === "zh" ? 60 : 30;
+  if (wordCount < minUnits) return { error: `The transcript is too short (under ${minUnits} ${unitLabel(language)}).` };
+  if (!title) {
+    const firstLine = (content.split("\n").find((l) => l.trim()) ?? "Untitled video").replace(/^#+\s*/, "");
+    // The first sentence; a transcript's first line is often a whole paragraph.
+    title = (firstLine.match(/^.+?[.!?。！？](?=\s|$)/u)?.[0] ?? firstLine).slice(0, 80);
+  }
+
+  const db = await getDb();
+  const [row] = await db
+    .insert(articles)
+    .values({ userId: user.id, title, content, sourceUrl, kind: "video", language, wordCount })
     .returning({ id: articles.id });
 
   revalidatePath("/");

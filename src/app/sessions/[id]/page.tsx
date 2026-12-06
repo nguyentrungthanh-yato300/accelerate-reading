@@ -11,6 +11,7 @@ export default async function SessionPage({ params }: PageProps<"/sessions/[id]"
   if (!data) notFound();
   const { session, article } = data;
   const unit = unitLabel(article.language);
+  const isVideo = article.kind === "video";
   const fb = session.summaryFeedback;
   const quiz = article.quiz;
   const warmUp =
@@ -29,10 +30,28 @@ export default async function SessionPage({ params }: PageProps<"/sessions/[id]"
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm text-stone-500">Session results · {session.mode === "skim" ? "Skim" : "Deep read"}</p>
+        <p className="text-sm text-stone-500">
+          Session results · {isVideo ? "Watched video" : session.mode === "skim" ? "Skim" : "Deep read"}
+          {isVideo && article.sourceUrl && (
+            <>
+              {" · "}
+              <a href={article.sourceUrl} target="_blank" rel="noreferrer" className="underline hover:text-amber-600">
+                open video
+              </a>
+            </>
+          )}
+        </p>
         <h1 className="text-xl font-semibold tracking-tight">{article.title}</h1>
       </div>
 
+      {isVideo ? (
+        <Card>
+          <div className="grid grid-cols-2 gap-5">
+            <Stat label="Comprehension" value={pct(session.quizScore)} hint="quiz" />
+            <Stat label="Recall" value={session.summaryScore !== null ? `${Math.round(session.summaryScore)}` : "–"} hint="summary /100" />
+          </div>
+        </Card>
+      ) : (
       <Card>
         <div className="grid grid-cols-2 gap-5 sm:grid-cols-5">
           <Stat label="Speed" value={num(session.wpm)} hint={`${unit}/min`} />
@@ -55,6 +74,7 @@ export default async function SessionPage({ params }: PageProps<"/sessions/[id]"
           <Stat label="Time" value={formatDuration(session.readMs)} hint={`preview ${formatDuration(session.previewMs)}`} />
         </div>
       </Card>
+      )}
 
       {fb && (
         <Card className="space-y-4">

@@ -1,0 +1,1 @@
+ALTER TABLE "articles" ADD COLUMN "kind" text DEFAULT 'text' NOT NULL;

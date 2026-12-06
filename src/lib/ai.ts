@@ -302,3 +302,39 @@ export async function evaluateExplanation(
   });
   return output;
 }
+
+/** Turns a video or audio file the user watched into a readable transcript, in the language spoken.
+ * Needs a model that accepts audio or video input (Gemini does; most text-only models don't). */
+export async function transcribeMedia(
+  model: LanguageModel,
+  file: { data: Uint8Array; mediaType: string; filename?: string },
+): Promise<{ title: string; transcript: string }> {
+  const { output } = await generateText({
+    model,
+    output: Output.object({
+      schema: z.object({
+        title: z.string().describe("A short, specific title for the talk, in the language spoken."),
+        transcript: z
+          .string()
+          .describe(
+            "What was said, as clean paragraphs in Markdown. Start a '## ' heading at each change of topic. " +
+              "Keep the speaker's own words and examples; only remove filler words, false starts and repetition.",
+          ),
+      }),
+    }),
+    system:
+      "You transcribe short educational videos so the viewer can later be quizzed on them. " +
+      "Write in the language the speaker uses (English, Vietnamese or Chinese); never translate and never summarize. " +
+      "Include on-screen text only when it carries content the speaker does not say.",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Transcribe this video." },
+          { type: "file", data: file.data, mediaType: file.mediaType, filename: file.filename },
+        ],
+      },
+    ],
+  });
+  return output;
+}

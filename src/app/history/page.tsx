@@ -34,7 +34,7 @@ export default async function HistoryPage() {
               hint={s.firstEffectiveWpm === null ? "after 6+ sessions" : undefined}
             />
           </div>
-          <TrendChart rows={sessions.filter((x) => x.language === s.language).slice(0, 30).reverse()} />
+          <TrendChart rows={sessions.filter((x) => x.language === s.language && x.kind === "text").slice(0, 30).reverse()} />
         </Card>
       ))}
 
@@ -63,7 +63,7 @@ export default async function HistoryPage() {
                       <span className="truncate">{s.title}</span>
                     </Link>
                   </td>
-                  <td className="px-4 py-2 capitalize">{s.mode}</td>
+                  <td className="px-4 py-2 capitalize">{s.kind === "video" ? "video" : s.mode}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{num(s.wpm)}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{pct(s.quizScore)}</td>
                   <td className="px-4 py-2 text-right font-medium tabular-nums">{num(s.effectiveWpm)}</td>

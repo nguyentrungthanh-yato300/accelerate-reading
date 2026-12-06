@@ -12,6 +12,8 @@ import {
 
 export type Language = "en" | "vi" | "zh";
 export type ReadingMode = "skim" | "deep";
+/** "video": a transcript of a video the user already watched; sessions start at Recall and have no reading speed. */
+export type ArticleKind = "text" | "video";
 export type SessionStatus = "reading" | "recall" | "done";
 /** What the reader's purpose question asks for; drives the suggested reading mode. */
 export type PurposeType = "lookup" | "gist" | "mechanism" | "apply";
@@ -171,6 +173,7 @@ export const articles = pgTable(
     title: text("title").notNull(),
     content: text("content").notNull(),
     sourceUrl: text("source_url"),
+    kind: text("kind").$type<ArticleKind>().notNull().default("text"),
     language: text("language").$type<Language>().notNull(),
     wordCount: integer("word_count").notNull(),
     quiz: jsonb("quiz").$type<Quiz>(),

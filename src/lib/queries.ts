@@ -17,6 +17,7 @@ export async function listArticles() {
       language: articles.language,
       wordCount: articles.wordCount,
       sourceUrl: articles.sourceUrl,
+      kind: articles.kind,
       createdAt: articles.createdAt,
     })
     .from(articles)
@@ -70,6 +71,7 @@ export async function listCompletedSessions() {
       readMs: readingSessions.readMs,
       title: articles.title,
       language: articles.language,
+      kind: articles.kind,
       articleId: articles.id,
     })
     .from(readingSessions)
@@ -119,7 +121,8 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 /** Averages over the 5 most recent sessions, compared with the first 5. */
 export function computeStats(all: CompletedSession[]): LanguageStats[] {
   return (["en", "vi", "zh"] as const).map((language) => {
-    const rows = all.filter((s) => s.language === language); // newest first
+    // Reading only: watched videos have no reading speed, and listening comprehension is a different skill.
+    const rows = all.filter((s) => s.language === language && s.kind === "text"); // newest first
     const recent = rows.slice(0, 5);
     const first = rows.slice(-5);
     const eff = (xs: CompletedSession[]) =>

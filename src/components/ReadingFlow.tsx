@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { checkPurpose, finishReading, startSession, submitRecall } from "@/app/actions";
-import type { ChunkPlan, Language, PurposeCoach, PurposeType, Quiz, ReadingMode } from "@/db/schema";
+import type { ArticleKind, ChunkPlan, Language, PurposeCoach, PurposeType, Quiz, ReadingMode } from "@/db/schema";
 import type { ChunksResult } from "@/lib/chunker";
 import { chunkDurations, endsSentence, rulePlan, segmentEnds, segmentWords } from "@/lib/chunks";
 import type { QuizResult } from "@/lib/quiz";
@@ -35,7 +35,7 @@ const STEPS: { id: Step; label: string }[] = [
 ];
 
 export type ReadingFlowProps = {
-  article: { id: number; title: string; content: string; language: Language; wordCount: number };
+  article: { id: number; title: string; content: string; language: Language; wordCount: number; kind: ArticleKind };
   aiConfigured: boolean;
   suggestedWpm: number;
 };
@@ -72,8 +72,10 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
   const blocks = useMemo(() => parseBlocks(article.content), [article.content]);
   const preview = useMemo(() => buildPreview(blocks), [blocks]);
   const unit = unitLabel(article.language);
+  // A video the user already watched: no preview or timed reading, straight to recalling it.
+  const isVideo = article.kind === "video";
 
-  const [step, setStep] = useState<Step>("preview");
+  const [step, setStep] = useState<Step>(isVideo ? "recall" : "preview");
   const [prediction, setPrediction] = useState("");
   const [purpose, setPurpose] = useState("");
   const [purposeType, setPurposeType] = useState<PurposeType | null>(null);
@@ -106,7 +108,9 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
 
   // Preview timer starts immediately.
   const { start: startPreview } = previewClock;
-  useEffect(() => startPreview(), [startPreview]);
+  useEffect(() => {
+    if (!isVideo) startPreview();
+  }, [isVideo, startPreview]);
 
   // How long the pacer ran, and at what speeds, while the reading clock was running. The pacer can
   // be switched and re-paced mid-read, so the session records a time-weighted summary at the end.
@@ -156,7 +160,7 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
 
   // AI phrase segmentation, in parallel with the quiz; punctuation rules cover the wait.
   useEffect(() => {
-    if (!aiConfigured) return;
+    if (!aiConfigured || isVideo) return;
     let cancelled = false;
     fetch(`/api/articles/${article.id}/chunks`, { method: "POST" })
       .then((res) => res.json() as Promise<ChunksResult>)
@@ -169,7 +173,7 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
     return () => {
       cancelled = true;
     };
-  }, [aiConfigured, article.id]);
+  }, [aiConfigured, isVideo, article.id]);
 
   function applyPurposeType(t: PurposeType) {
     setPurposeType(t);
@@ -253,19 +257,36 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
     }
   }
 
+  /** Video sessions have no reading step, so the session is created when it is first needed. */
+  async function ensureSession(): Promise<number> {
+    if (sessionId) return sessionId;
+    const id = await startSession({
+      articleId: article.id,
+      mode: "deep",
+      purpose: "",
+      purposeType: null,
+      prediction: "",
+      preAnswers: null,
+      previewMs: 0,
+    });
+    setSessionId(id);
+    return id;
+  }
+
   async function submit(withQuiz: boolean) {
-    if (!sessionId) return;
+    if (!sessionId && !isVideo) return;
     setBusy(true);
     setError(null);
     try {
+      const id = await ensureSession();
       const res = await submitRecall({
-        sessionId,
+        sessionId: id,
         summary,
         answers: withQuiz && quiz ? answers.map((a) => a ?? -1) : null,
         explanation,
       });
       if (res.ok) {
-        router.push(`/sessions/${sessionId}`);
+        router.push(`/sessions/${id}`);
         return; // stay busy while navigating
       }
       setError(res.error);
@@ -288,7 +309,9 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
   }
 
   // Explain and Check both need AI feedback, so without AI the session ends after Recall.
-  const steps = aiConfigured ? STEPS : STEPS.filter((s) => s.id !== "explain" && s.id !== "quiz");
+  const steps = (isVideo ? STEPS.filter((s) => s.id !== "preview" && s.id !== "purpose" && s.id !== "read") : STEPS).filter(
+    (s) => aiConfigured || (s.id !== "explain" && s.id !== "quiz"),
+  );
   const stepIndex = steps.findIndex((s) => s.id === step);
 
   return (
@@ -296,6 +319,7 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
       <div>
         <h1 className="text-xl font-semibold tracking-tight">{article.title}</h1>
         <p className="mt-1 text-sm text-stone-500">
+          {isVideo && "Watched video · "}
           {article.wordCount} {unit} · {LANGUAGE_NAMES[article.language]}
         </p>
       </div>
@@ -563,8 +587,12 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
 
       {step === "recall" && (
         <StepPanel
-          title="Recall from memory"
-          why="Retrieving information — without looking — strengthens memory far more than re-reading (the testing effect). It also shows you what you actually understood."
+          title={isVideo ? "What did the video say?" : "Recall from memory"}
+          why={
+            isVideo
+              ? "Watching feels like learning, but most of it fades within days. Pulling it back from memory — before looking at any summary — is what makes it stick (the testing effect), and it shows what you actually took away."
+              : "Retrieving information — without looking — strengthens memory far more than re-reading (the testing effect). It also shows you what you actually understood."
+          }
           aside={
             wpm !== null && (
               <span className="tabular-nums">
@@ -579,14 +607,16 @@ export function ReadingFlow({ article, aiConfigured, suggestedWpm }: ReadingFlow
             </p>
           )}
           <label className="block text-sm font-medium">
-            Write a summary as if briefing a colleague: the main idea, the key points, and the answer to your question.
+            {isVideo
+              ? "Without rewatching, write it as if telling a colleague: the main idea, the key points or examples, and how you would apply it."
+              : "Write a summary as if briefing a colleague: the main idea, the key points, and the answer to your question."}
             <textarea
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               rows={9}
               autoFocus
               className={`${input} mt-1`}
-              placeholder="Main idea: …&#10;Key points: …&#10;Answer: …"
+              placeholder={isVideo ? "Main idea: …\nKey points / examples: …\nHow I'll apply it: …" : "Main idea: …\nKey points: …\nAnswer: …"}
             />
           </label>
           <button className={buttonPrimary} disabled={busy || summary.trim().length < 20} onClick={goToExplain}>

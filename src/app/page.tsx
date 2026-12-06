@@ -72,10 +72,12 @@ export default async function Home() {
                     </Link>
                     <div className="mt-0.5 flex items-center gap-2 text-xs text-stone-500">
                       <LangBadge language={a.language} />
+                      {a.kind === "video" && <span className="rounded bg-stone-100 px-1.5 py-0.5 dark:bg-stone-800">video</span>}
                       {a.wordCount} {unitLabel(a.language)}
                       {a.sessions > 0 && (
                         <span>
-                          · {a.sessions} session{a.sessions > 1 ? "s" : ""} · last {num(a.lastWpm)}/min
+                          · {a.sessions} session{a.sessions > 1 ? "s" : ""}
+                          {a.kind === "text" && <> · last {num(a.lastWpm)}/min</>}
                         </span>
                       )}
                     </div>

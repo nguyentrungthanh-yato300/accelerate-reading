@@ -21,6 +21,7 @@ export default async function ReadPage({ params }: PageProps<"/read/[id]">) {
         content: article.content,
         language: article.language,
         wordCount: article.wordCount,
+        kind: article.kind,
       }}
       aiConfigured={ai.configured}
       suggestedWpm={suggestedWpm}
